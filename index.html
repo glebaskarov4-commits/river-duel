@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#081b2b">
+<title>River Duel — Лодочная битва</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071522;color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none;user-select:none}
+#game{position:relative;width:100vw;height:100dvh;overflow:hidden;background:#0b2433}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.hud{position:absolute;inset:0;pointer-events:none;display:grid;grid-template-columns:1fr 1fr}
+.playerHud{padding:10px 9px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.playerHud.right{text-align:right;align-items:flex-end}
+.name{font-weight:1000;font-size:clamp(12px,3.5vw,17px);letter-spacing:.8px;text-shadow:0 2px 4px #000}
+.health{width:min(90%,170px);height:10px;border-radius:10px;background:#ffffff35;overflow:hidden;border:1px solid #ffffff55}
+.health>i{display:block;height:100%;width:100%;background:#ff4058;transition:width .15s}
+.right .health>i{background:#3998ff}
+.small{font-size:10px;color:#d8e8ef;text-shadow:0 1px 3px #000}
+.controls{position:absolute;bottom:15px;display:flex;gap:9px;pointer-events:auto}
+.controls.left{left:12px}.controls.right{right:12px}
+.fire{width:62px;height:62px;border-radius:50%;border:2px solid #ffffffa8;background:linear-gradient(145deg,#33475a,#142536);color:white;font-size:27px;box-shadow:0 5px 14px #0008;display:grid;place-items:center}
+.fire:active{transform:scale(.94);background:#526a7d}
+.fire small{position:absolute;transform:translateY(37px);font-size:9px;font-weight:900;letter-spacing:.5px}
+.cool{position:absolute;bottom:86px;font-size:10px;font-weight:800;text-shadow:0 1px 4px #000}
+.cool.left{left:17px}.cool.right{right:17px}
+.divider{position:absolute;left:50%;top:0;bottom:0;width:3px;transform:translateX(-50%);background:linear-gradient(#ffffff00,#d8f7ffbb,#ffffff00);box-shadow:0 0 12px #a9eaff88;pointer-events:none}
+.tip{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#071522bb;border:1px solid #ffffff40;padding:7px 10px;border-radius:20px;font-size:10px;white-space:nowrap;pointer-events:none;opacity:1;transition:opacity .6s}
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#03101bd9;padding:22px;z-index:5}
+.overlay.show{display:flex}.panel{width:min(90%,340px);border:1px solid #ffffff38;border-radius:24px;padding:24px;background:linear-gradient(145deg,#19364b,#0b1d2d);text-align:center;box-shadow:0 20px 70px #000b}
+.panel h1{font-size:29px;margin:0 0 8px}.panel p{color:#c2d6e1;line-height:1.5}
+button.primary{width:100%;border:0;border-radius:14px;padding:14px;background:#70e0cf;color:#06251f;font-weight:1000;font-size:16px}
+.lobbyActions{display:grid;gap:9px;margin-top:16px}.lobbyCount{font-size:19px;font-weight:900;color:#70e0cf;padding:10px 4px}.primary:disabled{opacity:.45;filter:grayscale(.25)}.roomCode{font-size:25px;font-weight:1000;letter-spacing:3px;color:#70e0cf;padding:8px}.roomInput{width:100%;padding:13px;border-radius:12px;border:1px solid #ffffff55;background:#071522;color:white;text-align:center;font-size:18px;text-transform:uppercase}.status{font-size:12px;color:#c2d6e1;min-height:18px;margin-top:10px}.help{font-size:11px;color:#a8c0ce;line-height:1.55;margin-top:12px}
+</style>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'"></script>
+</head>
+<body>
+<div id="game">
+<canvas id="c"></canvas>
+<div class="divider"></div>
+<div class="hud">
+ <div class="playerHud">
+  <div class="name">🔴 ИГРОК 1</div>
+  <div class="health"><i id="hp1"></i></div>
+  <div class="small" id="info1">Жми свою половину — газ!</div>
+ </div>
+ <div class="playerHud right">
+  <div class="name">🔵 ИГРОК 2</div>
+  <div class="health"><i id="hp2"></i></div>
+  <div class="small" id="info2">Жми свою половину — газ!</div>
+ </div>
+</div>
+<div class="controls left"><button class="fire" id="fire1" aria-label="Стрелять">🔫<small>ОГОНЬ</small></button></div>
+<div class="controls right"><button class="fire" id="fire2" aria-label="Стрелять">🔫<small>ОГОНЬ</small></button></div>
+<div class="cool left" id="cool1">Готово</div><div class="cool right" id="cool2">Готово</div>
+<div class="tip" id="tip">Нажимай на своей половине, веди пальцем влево/вправо</div>
+<div class="overlay show" id="start"><div class="panel"><h1>RIVER DUEL</h1><p>Быстрый бой с случайным соперником</p><div class="lobbyActions"><div class="lobbyCount" id="onlineCount">Игроков онлайн: —</div><button class="primary" id="findMatch">НАЙТИ СОПЕРНИКА</button><button class="primary" id="cancelMatch" style="display:none;background:#d7e3eb">ОТМЕНА ПОИСКА</button><div class="status" id="netStatus">Нажми кнопку — сервер найдёт свободного игрока.</div><div class="lobbyCount" id="matchStatus">Ожидание соперника</div></div><div class="help">Нажимай на своей половине экрана, чтобы разгоняться.<br>Веди палец влево или вправо, чтобы поворачивать.<br>Кнопка 🔫 — выстрел. Перезарядка 1,2 секунды.<br>Уничтожь лодку соперника, уворачиваясь от камней!</div></div></div>
+<div class="overlay" id="end"><div class="panel"><h1 id="winner">ПОБЕДА!</h1><p id="result">Соперник потоплен.</p><button class="primary" id="restart">ЕЩЁ РАЗ</button></div></div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const hpEls=[document.getElementById('hp1'),document.getElementById('hp2')];
+const infoEls=[document.getElementById('info1'),document.getElementById('info2')];
+const coolEls=[document.getElementById('cool1'),document.getElementById('cool2')];
+const W0=900,H0=1400;
+let W=0,H=0,dpr=1,scale=1,mid=0,last=0,raf=0,active=false,over=false;
+let socket=null,conn=null,role=-1,online=false,searching=false;
+let boats=[],rocks=[],shots=[],particles=[],waterOffset=0,spawn=0;
+const cooldown=1200, maxHp=100;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);mid=W/2;scale=Math.min(W/900,H/1400)}
+addEventListener('resize',resize);resize();
+function laneX(player){return player===0?W*.25:W*.75}
+function makeBoat(player){return {player,x:laneX(player),y:H*.76,angle:0,speed:0,hp:maxHp,lastShot:0,invuln:0,keys:{},pointer:null,steer:0,boost:0}}
+function reset(){if(online&&role===1)return;boats=[makeBoat(0),makeBoat(1)];rocks=[];shots=[];particles=[];waterOffset=0;spawn=0;over=false;active=true;document.getElementById('start').classList.remove('show');document.getElementById('end').classList.remove('show');document.getElementById('tip').style.opacity=1;last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);if(online&&role===0)send({type:'start'})}
+function finish(w){if(over)return;over=true;active=false;if(online&&role===0)send({type:'finish',winner:w});document.getElementById('winner').textContent=w===0?'ПОБЕДИЛ ИГРОК 1!':'ПОБЕДИЛ ИГРОК 2!';document.getElementById('result').textContent='Лодка соперника потоплена.';document.getElementById('end').classList.add('show')}
+function shoot(i){if(online&&role===1){send({type:'fire'});return}if(!active)return;let b=boats[i],now=performance.now();if(now-b.lastShot<cooldown){return}b.lastShot=now;let dir={x:Math.sin(b.angle),y:-Math.cos(b.angle)};shots.push({owner:i,x:b.x+dir.x*17,y:b.y+dir.y*24,vx:dir.x*430,vy:dir.y*430,life:2});}
+document.getElementById('fire1').addEventListener('pointerdown',e=>{e.preventDefault();shoot(0)});
+document.getElementById('fire2').addEventListener('pointerdown',e=>{e.preventDefault();shoot(1)});
+const pointers=new Map();
+canvas.addEventListener('pointerdown',e=>{if(!active)return;const i=online?role:(e.clientX<mid?0:1),b=boats[i];if(online&&role===1){send({type:'input',boost:1,steer:0});pointers.set(e.pointerId,{i,x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);return}canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{i,x:e.clientX,y:e.clientY});b.pointer=e.pointerId;b.boost=1;});
+canvas.addEventListener('pointermove',e=>{let p=pointers.get(e.pointerId);if(!p)return;let dx=e.clientX-p.x,st=Math.max(-1,Math.min(1,dx/32));if(online&&role===1)send({type:'input',boost:1,steer:st});else{let b=boats[p.i];b.steer=st}p.x=e.clientX;p.y=e.clientY;});
+function pointerEnd(e){let p=pointers.get(e.pointerId);if(p){if(online&&role===1)send({type:'input',boost:0,steer:0});else{boats[p.i].boost=0;boats[p.i].steer=0;boats[p.i].pointer=null}pointers.delete(e.pointerId)}}
+canvas.addEventListener('pointerup',pointerEnd);canvas.addEventListener('pointercancel',pointerEnd);
+function spawnRock(){let lane=Math.random()<.5?0:1;let x=laneX(lane)+(Math.random()-.5)*W*.34;rocks.push({x,y:-35,r:13+Math.random()*13,lane,spin:Math.random()*6});}
+function update(dt,now){
+ waterOffset=(waterOffset+dt*180)%90;spawn-=dt;if(spawn<=0){spawnRock();spawn=.72+Math.random()*.5}
+ boats.forEach((b,i)=>{
+   b.speed+=(b.boost?210: -b.speed*2.1)*dt;b.speed=Math.max(0,Math.min(235,b.speed));
+   b.angle+=b.steer*2.6*dt;b.angle=Math.max(-.95,Math.min(.95,b.angle));
+   b.x+=Math.sin(b.angle)*b.speed*dt;
+   const min=i===0?W*.035:mid+W*.035,max=i===0?mid-W*.035:W*.965;
+   b.x=Math.max(min,Math.min(max,b.x));b.y=H*.76-Math.min(45,b.speed*.16);
+   b.invuln=Math.max(0,b.invuln-dt);
+   if(b.boost){b.boost=Math.max(0,b.boost)}
+   infoEls[i].textContent=`Скорость: ${Math.round(b.speed)} · ${b.hp} HP`;
+   hpEls[i].style.width=Math.max(0,b.hp)+'%';
+   let remain=Math.max(0,cooldown-(now-b.lastShot));coolEls[i].textContent=remain>0?`Перезарядка ${(remain/1000).toFixed(1)}с`:'Готово';
+ });
+ rocks.forEach(r=>{r.y+=180*dt;r.spin+=dt});
+ rocks=rocks.filter(r=>r.y<H+60);
+ shots.forEach(s=>{s.x+=s.vx*dt;s.y+=s.vy*dt;s.life-=dt});
+ shots=shots.filter(s=>s.life>0&&s.y>-50&&s.y<H+50&&s.x>=0&&s.x<=W);
+ for(let si=shots.length-1;si>=0;si--){let s=shots[si],target=boats[1-s.owner];if(Math.hypot(s.x-target.x,s.y-target.y)<23&&target.invuln<=0){target.hp-=25;target.invuln=.25;shots.splice(si,1);burst(target.x,target.y,'#ffd166');if(target.hp<=0)finish(s.owner)}}
+ boats.forEach(b=>{rocks.forEach(r=>{if(r.lane===b.player&&Math.hypot(r.x-b.x,r.y-b.y)<r.r+15&&b.invuln<=0){b.hp-=12;b.invuln=.65;burst(b.x,b.y,'#b9c8d3');r.y=H+100;if(b.hp<=0)finish(1-b.player)}})});
+ particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt});particles=particles.filter(p=>p.life>0);
+}
+function burst(x,y,color){for(let k=0;k<9;k++){let a=Math.random()*Math.PI*2,v=35+Math.random()*100;particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.35,color})}}
+function drawBoat(b){
+ ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.angle);
+ if(b.invuln>0&&Math.floor(performance.now()/65)%2===0)ctx.globalAlpha=.35;
+ ctx.fillStyle='#061521';ctx.beginPath();ctx.moveTo(0,-27);ctx.quadraticCurveTo(22,-8,16,19);ctx.lineTo(0,27);ctx.lineTo(-16,19);ctx.quadraticCurveTo(-22,-8,0,-27);ctx.fill();
+ ctx.fillStyle=b.player===0?'#f23d54':'#3698ff';ctx.beginPath();ctx.moveTo(0,-25);ctx.quadraticCurveTo(18,-5,12,17);ctx.lineTo(0,23);ctx.lineTo(-12,17);ctx.quadraticCurveTo(-18,-5,0,-25);ctx.fill();
+ ctx.fillStyle='#dff8ff';ctx.fillRect(-5,-8,10,16);ctx.fillStyle='#183347';ctx.fillRect(-8,4,16,8);
+ ctx.restore();
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ // twin river channels
+ let g=ctx.createLinearGradient(0,0,W,H);g.addColorStop(0,'#164f63');g.addColorStop(.5,'#0d394d');g.addColorStop(1,'#123f53');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ // riverbank edges
+ for(let i=0;i<2;i++){let x0=i===0?0:mid;ctx.fillStyle='#244b35';ctx.fillRect(x0,0,W/2,H);ctx.fillStyle='#126079';ctx.fillRect(x0+W*.025,0,W*.45,H);ctx.fillStyle='#1b7380';ctx.fillRect(x0+W*.045,0,W*.41,H)}
+ // water ripples flowing down
+ ctx.save();ctx.strokeStyle='#9beaff22';ctx.lineWidth=2;
+ for(let lane=0;lane<2;lane++)for(let y=-90+waterOffset;y<H;y+=90){let x=lane*mid+W*.07;ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(x+W*.08,y+15,x+W*.12,y-15,x+W*.2,y);ctx.stroke();ctx.beginPath();ctx.moveTo(x+W*.23,y+38);ctx.quadraticCurveTo(x+W*.31,y+18,x+W*.38,y+38);ctx.stroke()}
+ ctx.restore();
+ ctx.fillStyle='#e0f7ff88';ctx.fillRect(mid-1,0,2,H);
+ // rocks
+ rocks.forEach(r=>{ctx.save();ctx.translate(r.x,r.y);ctx.rotate(r.spin);ctx.fillStyle='#435666';ctx.strokeStyle='#a9bdc8';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-r.r,-2);ctx.lineTo(-r.r*.55,-r.r*.8);ctx.lineTo(r.r*.45,-r.r);ctx.lineTo(r.r,r.r*.1);ctx.lineTo(r.r*.3,r.r*.85);ctx.lineTo(-r.r*.7,r.r*.65);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()});
+ shots.forEach(s=>{ctx.fillStyle=s.owner===0?'#ff6a78':'#6bb8ff';ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=12;ctx.beginPath();ctx.arc(s.x,s.y,5,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0});
+ boats.forEach(drawBoat);
+ particles.forEach(p=>{ctx.globalAlpha=Math.max(0,p.life/.35);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1});
+ // simple lane labels
+ ctx.font='900 11px system-ui';ctx.textAlign='center';ctx.fillStyle='#d5f7ff88';ctx.fillText('RIVER 1',W*.25,Math.max(80,H*.12));ctx.fillText('RIVER 2',W*.75,Math.max(80,H*.12));
+}
+function loop(now){if(!active)return;let dt=Math.min(.035,(now-last)/1000);last=now;if(!online||role===0)update(dt,now);draw();if(online&&role===0&&conn&&conn.open)send({type:'state',boats:boats.map(b=>({x:b.x,y:b.y,angle:b.angle,speed:b.speed,hp:b.hp,invuln:b.invuln,lastShot:b.lastShot})),rocks,shots,particles,waterOffset,spawn,over});raf=requestAnimationFrame(loop)}
+function send(data){if(conn&&conn.open)conn.send(data)}
+function setStatus(t){document.getElementById('netStatus').textContent=t}
+function setOnlineCount(n){document.getElementById('onlineCount').textContent='Игроков онлайн: '+n}
+function enterMatch(playerRole){online=true;searching=false;role=playerRole;conn={open:true,send:data=>{if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(data))}};document.getElementById('start').classList.remove('show');document.getElementById('findMatch').style.display='none';document.getElementById('cancelMatch').style.display='none';document.querySelector('.controls.left').style.display=role===0?'flex':'none';document.querySelector('.controls.right').style.display=role===1?'flex':'none';document.querySelector('.playerHud').style.opacity=role===0?'1':'.35';document.querySelector('.playerHud.right').style.opacity=role===1?'1':'.35';if(role===0){setStatus('Соперник найден! Бой начинается.');reset()}else{setStatus('Соперник найден! Подключаемся к бою…');}}
+function handleServerMessage(msg){
+ if(msg.type==='stats'){setOnlineCount(msg.online??0);return}
+ if(msg.type==='queued'){searching=true;document.getElementById('findMatch').style.display='none';document.getElementById('cancelMatch').style.display='block';document.getElementById('matchStatus').textContent='Ищем соперника…';setStatus('Ты в очереди. Как только найдётся игрок, начнётся бой.');return}
+ if(msg.type==='paired'){enterMatch(msg.role);return}
+ if(msg.type==='opponent-left'){active=false;online=false;conn=null;cancelAnimationFrame(raf);document.getElementById('start').classList.add('show');document.getElementById('findMatch').style.display='block';document.getElementById('cancelMatch').style.display='none';document.getElementById('matchStatus').textContent='Соперник отключился';setStatus('Соперник отключился. Нажми «Найти соперника», чтобы сыграть снова.');return}
+ if(msg.type==='error'){setStatus(msg.message||'Ошибка сервера');return}
+ if(role===0){
+   if(msg.type==='input'&&boats[1]){boats[1].boost=msg.boost;boats[1].steer=msg.steer}
+   if(msg.type==='fire')shoot(1);
+   if(msg.type==='restart')reset();
+ }else{
+   if(msg.type==='start'){boats=[makeBoat(0),makeBoat(1)];rocks=[];shots=[];particles=[];waterOffset=0;spawn=0;over=false;active=true;last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);document.getElementById('start').classList.remove('show');document.getElementById('end').classList.remove('show')}
+   if(msg.type==='state'){if(!active)return;boats=msg.boats.map((b,i)=>({...makeBoat(i),...b}));rocks=msg.rocks||[];shots=msg.shots||[];particles=msg.particles||[];waterOffset=msg.waterOffset||0;draw()}
+   if(msg.type==='finish')finish(msg.winner);
+ }
+}
+function connectServer(){
+ if(socket&&socket.readyState===WebSocket.OPEN)return;
+ const proto=location.protocol==='https:'?'wss:':'ws:';
+ socket=new WebSocket(proto+'//'+location.host);
+ socket.onopen=()=>{setStatus('Подключено к общему серверу.');socket.send(JSON.stringify({type:'hello'}));};
+ socket.onmessage=e=>{try{handleServerMessage(JSON.parse(e.data))}catch(_){}};
+ socket.onerror=()=>setStatus('Не удалось связаться с сервером. Проверь адрес публикации.');
+ socket.onclose=()=>{if(searching||online){active=false;online=false;searching=false;conn=null;cancelAnimationFrame(raf);document.getElementById('start').classList.add('show');document.getElementById('findMatch').style.display='block';document.getElementById('cancelMatch').style.display='none';setStatus('Соединение с сервером потеряно. Обнови страницу.')}};
+}
+document.getElementById('findMatch').onclick=()=>{if(!socket||socket.readyState!==WebSocket.OPEN){setStatus('Подключаемся к серверу…');connectServer();const wait=setInterval(()=>{if(socket&&socket.readyState===WebSocket.OPEN){clearInterval(wait);socket.send(JSON.stringify({type:'queue'}))}else if(!socket||socket.readyState===WebSocket.CLOSED){clearInterval(wait)}},150)}else{socket.send(JSON.stringify({type:'queue'}))}};
+document.getElementById('cancelMatch').onclick=()=>{if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'cancel'}));searching=false;document.getElementById('findMatch').style.display='block';document.getElementById('cancelMatch').style.display='none';document.getElementById('matchStatus').textContent='Поиск отменён';setStatus('Поиск соперника отменён.')};
+document.getElementById('restart').onclick=()=>{if(role===0)reset();else send({type:'restart'})};
+draw();
+})();
+</script>
+</body></html>
